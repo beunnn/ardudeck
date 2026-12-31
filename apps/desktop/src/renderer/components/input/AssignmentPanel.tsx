@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePseudoTxStore } from '../../stores/pseudo-tx-store';
-import { calibrateAxis } from '../../utils/pseudo-tx';
-import { configOf, drawingOf, isIdentified, type ControllerProfile, type PartConfig } from '../../input/controller-config';
+import { calibrateAxis, RC_MAX, RC_MID, RC_MIN } from '../../utils/pseudo-tx';
+import {
+  configOf, drawingOf, isIdentified, pressOf, type ControllerProfile, type PartConfig, type PressAction,
+} from '../../input/controller-config';
 import type { Part } from '../../input/controllers/types';
 import { positionOf, readControl, shaped } from '../../input/input-engine';
 import { isRadio, isRoverController } from '../../input/input-catalog';
@@ -33,6 +36,40 @@ function Meter({ part, v }: { part: Part; v: number | null }): JSX.Element {
   );
 }
 
+const PRESETS = [[RC_MIN, 'levelLow'], [RC_MID, 'levelMid'], [RC_MAX, 'levelHigh']] as const;
+
+/** Low, middle, high, or any value in µs. */
+function LevelPicker({ level, onLevel }: { level: number; onLevel: (us: number) => void }): JSX.Element {
+  const { t } = useTranslation();
+  const [custom, setCustom] = useState(!PRESETS.some(([us]) => us === level));
+  const [text, setText] = useState(String(level));
+  const commit = (): void => {
+    const us = Math.round(Math.min(RC_MAX, Math.max(RC_MIN, Number(text) || level)));
+    onLevel(us);
+    setText(String(us));
+  };
+  return (
+    <>
+      <label className="cu-fld">{t('input:ctrl.level')}
+        <select value={custom ? 'custom' : String(level)} onChange={(e) => {
+          if (e.target.value === 'custom') { setCustom(true); setText(String(level)); return; }
+          setCustom(false);
+          onLevel(Number(e.target.value));
+        }}>
+          {PRESETS.map(([us, key]) => <option key={us} value={us}>{t(`input:ctrl.${key}`)}</option>)}
+          <option value="custom">{t('input:ctrl.levelCustom')}</option>
+        </select>
+      </label>
+      {custom && (
+        <label className="cu-fld">{t('input:ctrl.levelUs')}
+          <input type="number" min={RC_MIN} max={RC_MAX} step={1} value={text}
+            onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+        </label>
+      )}
+    </>
+  );
+}
+
 function Curve({ c, v }: { c: PartConfig; v: number | null }): JSX.Element {
   const { t } = useTranslation();
   const line = Array.from({ length: 41 }, (_, i) => {
@@ -60,18 +97,20 @@ interface PanelProps {
   onFunction: (fn: string) => void;
   /** `smooth` marks a slider being dragged, which is one undo step. */
   onPatch: (patch: Partial<PartConfig>, smooth?: boolean) => void;
+  /** How a button on a channel acts when pressed, with the level for 'set'. */
+  onPress: (press: PressAction, level?: number) => void;
   onLearn: () => void;
 }
 
-export function AssignmentPanel({ deviceKey, profile, partId, learning, message, locked, onFunction, onPatch, onLearn }: PanelProps): JSX.Element | null {
+export function AssignmentPanel({ deviceKey, profile, partId, learning, message, locked, onFunction, onPatch, onPress, onLearn }: PanelProps): JSX.Element | null {
   const { t } = useTranslation();
   const part = drawingOf(profile).parts.find((p) => p.id === partId);
   const c = configOf(profile)[partId];
   if (!part || !c) return null;
-  return <Panel {...{ deviceKey, profile, partId, learning, message, locked, onFunction, onPatch, onLearn }} part={part} c={c} title={controlName(part.name, t)} />;
+  return <Panel {...{ deviceKey, profile, partId, learning, message, locked, onFunction, onPatch, onPress, onLearn }} part={part} c={c} title={controlName(part.name, t)} />;
 }
 
-function Panel({ deviceKey, profile, part, c, title, learning, message, locked, onFunction, onPatch, onLearn }: PanelProps & { part: Part; c: PartConfig; title: string }): JSX.Element {
+function Panel({ deviceKey, profile, part, c, title, learning, message, locked, onFunction, onPatch, onPress, onLearn }: PanelProps & { part: Part; c: PartConfig; title: string }): JSX.Element {
   const { t } = useTranslation();
   const v = useLiveValue(deviceKey, profile, c);
   const plugged = usePseudoTxStore((s) => s.devices.some((d) => d.key === deviceKey && d.awake));
@@ -131,7 +170,21 @@ function Panel({ deviceKey, profile, part, c, title, learning, message, locked, 
         </>
       )}
       {part.kind === 'bt' && c.fn.startsWith('ch') && (
-        <label className="cu-chk"><input type="checkbox" checked={c.toggle} onChange={(e) => onPatch({ toggle: e.target.checked })} />{t('input:ctrl.staysOn')}</label>
+        <>
+          <label className="cu-fld">{t('input:ctrl.whenPressed')}
+            <select value={pressOf(c)} onChange={(e) => onPress(e.target.value as PressAction)}>
+              <option value="hold">{t('input:ctrl.pressHold')}</option>
+              <option value="toggle">{t('input:ctrl.staysOn')}</option>
+              <option value="set">{t('input:ctrl.pressSet')}</option>
+            </select>
+          </label>
+          {c.level !== null && (
+            <>
+              <LevelPicker key={part.id} level={c.level} onLevel={(us) => onPress('set', us)} />
+              <p className="cu-note">{t('input:ctrl.setShared')}</p>
+            </>
+          )}
+        </>
       )}
       <div className="cu-acts">
         <button type="button" className={`cu-btn ${learning ? 'on' : ''}`} disabled={!plugged} onClick={onLearn}>{learning ? t('input:ctrl.moveNow') : t('input:ctrl.learn')}</button>

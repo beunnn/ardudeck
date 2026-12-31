@@ -1,4 +1,4 @@
-import type { AxisCalibration } from '../utils/pseudo-tx';
+import { RC_MAX, RC_MID, RC_MIN, type AxisCalibration } from '../utils/pseudo-tx';
 import { genericDrawing } from './controllers/generic';
 import type { DeviceShape, DrawnController, GenericId, Part, PartBind } from './controllers/types';
 import { drawnController, GENERIC_IDS, isRadio, isRoverController, type LayoutId } from './input-catalog';
@@ -20,6 +20,11 @@ export interface PartConfig {
   modes: string[];
   /** A button on a channel flips it on each press instead of only while held. */
   toggle: boolean;
+  /**
+   * A button on a channel sets it to this many µs on each press and leaves it there, or null.
+   * Several of these share a channel, like the positions of a switch.
+   */
+  level: number | null;
   /** Pedals: which end the axis rests at. 0 learns it from the first end seen. */
   rest: -1 | 0 | 1;
 }
@@ -73,6 +78,7 @@ function presetOf(part: Part, rover: boolean, generic: boolean): PartConfig {
     mode: part.mode ?? (rover ? 'Manual' : 'Loiter'),
     modes: part.modes ?? (rover ? DEFAULT_ROVER_MODES : DEFAULT_MODES),
     toggle: false,
+    level: null,
     rest: part.kind === 'pd' && !part.u && !generic ? 1 : 0,
   };
 }
@@ -96,7 +102,7 @@ function standardConfig(p: ControllerProfile): ConfigMap {
   return cfg;
 }
 
-export const BLANK_CONTROL: PartConfig = { bind: ['x', 0], fn: '', rev: false, db: 0, ex: 0, mode: 'Loiter', modes: DEFAULT_MODES, toggle: false, rest: 0 };
+export const BLANK_CONTROL: PartConfig = { bind: ['x', 0], fn: '', rev: false, db: 0, ex: 0, mode: 'Loiter', modes: DEFAULT_MODES, toggle: false, level: null, rest: 0 };
 
 const configs = new WeakMap<ControllerProfile, ConfigMap>();
 
@@ -131,21 +137,55 @@ export function withStickMode(p: ControllerProfile, mode: StickMode): Controller
   return withConfig({ ...p, stickMode: mode }, cfg);
 }
 
-/** Only one control may hold a channel; giving it away clears the previous holder, whose id is returned. */
+export type PressAction = 'hold' | 'toggle' | 'set';
+export const pressOf = (c: PartConfig): PressAction => (c.level !== null ? 'set' : c.toggle ? 'toggle' : 'hold');
+
+const isButton = (p: ControllerProfile, id: string, c: PartConfig): boolean =>
+  drawingOf(p).parts.find((part) => part.id === id)?.kind === 'bt' || (id.startsWith('raw:') && c.bind[0] === 'b');
+
+/**
+ * Only one control may hold a channel; giving it away clears the previous holder, whose id is returned.
+ * A button joins buttons that set the channel to a level instead, and takes a level none of them has yet.
+ */
 export function withFunction(p: ControllerProfile, id: string, fn: string): { profile: ControllerProfile; from: string | null } {
   const cfg = { ...configOf(p) };
   const cur = cfg[id] ?? BLANK_CONTROL;
   let from: string | null = null;
+  const holders = Object.entries(cfg).filter(([other, c]) => other !== id && c.fn === fn);
+  if (fn.startsWith('ch') && holders.length && isButton(p, id, cur) && holders.every(([, c]) => c.level !== null)) {
+    const taken = holders.map(([, c]) => c.level);
+    const level = [RC_MIN, RC_MAX, RC_MID].find((l) => !taken.includes(l)) ?? RC_MID;
+    cfg[id] = { ...cur, fn, toggle: false, level };
+    return { profile: withConfig(p, cfg), from };
+  }
   if (PRIMARY_FNS.includes(fn) || fn.startsWith('ch')) {
     for (const [other, c] of Object.entries(cfg)) {
       if (other !== id && c.fn === fn) {
-        cfg[other] = { ...c, fn: '' };
+        cfg[other] = { ...c, fn: '', level: null };
         from = other;
       }
     }
   }
-  cfg[id] = { ...cur, fn };
+  cfg[id] = { ...cur, fn, ...(fn.startsWith('ch') ? {} : { level: null }) };
   return { profile: withConfig(p, cfg), from };
+}
+
+/** How a button on a channel acts when pressed. Leaving 'set' takes the channel back from the buttons it shared it with, whose ids are returned. */
+export function withPress(p: ControllerProfile, id: string, press: PressAction, level: number = RC_MAX): { profile: ControllerProfile; cleared: string[] } {
+  const cfg = { ...configOf(p) };
+  const cur = cfg[id] ?? BLANK_CONTROL;
+  const cleared: string[] = [];
+  if (press !== 'set' && cur.fn.startsWith('ch')) {
+    for (const [other, c] of Object.entries(cfg)) {
+      if (other !== id && c.fn === cur.fn) {
+        cfg[other] = { ...c, fn: '', level: null };
+        cleared.push(other);
+      }
+    }
+  }
+  const clamped = Math.round(Math.min(RC_MAX, Math.max(RC_MIN, level)));
+  cfg[id] = { ...cur, toggle: press === 'toggle', level: press === 'set' ? clamped : null };
+  return { profile: withConfig(p, cfg), cleared };
 }
 
 /** A pedal and a plain axis can read the same input, as can a trigger and a button. */

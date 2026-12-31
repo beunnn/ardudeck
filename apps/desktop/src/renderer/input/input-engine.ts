@@ -124,6 +124,9 @@ interface Source { device: LiveDevice; profile: ControllerProfile; cfg: Record<s
 
 const toggles = new Map<string, boolean>();
 const wasPressed = new Map<string, boolean>();
+/** µs each channel was last set to by a button that sets a level; absent until one is pressed. */
+const latched = new Map<number, number>();
+export const forgetLatches = (): void => { latched.clear(); };
 
 const asSource = (b: PartBind, device: string): ChannelSource => {
   if (b[0] === 'd') return { kind: 'button3', low: b[1], high: b[2], device };
@@ -195,6 +198,21 @@ export function driveChannels(devices: readonly LiveDevice[], profiles: Record<s
     put(ctx.roles.throttle, ctx.reversible ? net : Math.max(0, net) * 2 - 1, pedal.s, [gas, brake].flatMap((h) => (h ? [h.id] : [])), pedal.c, true);
   }
   for (let ch = 5; ch <= RC_CHANNEL_COUNT; ch++) {
+    // Buttons that set a level share their channel, so every one of them is read, not just the first.
+    const setters = sources.flatMap((s) => Object.entries(s.cfg).flatMap(([id, c]) => (c.fn === `ch${ch}` && c.level !== null ? [{ s, id, c }] : [])));
+    if (setters.length) {
+      for (const { s, id, c } of setters) {
+        const v = readControl(c.bind, s.device);
+        const key = `${s.device.key}/${id}`;
+        const down = v !== null && v > PRESSED;
+        if (down && !wasPressed.get(key)) latched.set(ch, c.level!);
+        wasPressed.set(key, down);
+      }
+      const us = latched.get(ch);
+      // Until one is pressed the channel stays with the vehicle's own radio.
+      if (us !== undefined) put(ch, (us - RC_MID) / 500, setters[0]!.s, setters.map((h) => h.id), setters[0]!.c, false);
+      continue;
+    }
     const hit = find(`ch${ch}`);
     if (hit) put(ch, level(hit.s, hit.id, hit.c, hit.v), hit.s, [hit.id], hit.c, false);
   }

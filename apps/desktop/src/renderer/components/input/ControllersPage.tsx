@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlert, Gamepad2 } from 'lucide-react';
 import { needsTeaching, rcFunctionsFromParams, teach, useInputWatch, usePseudoTxStore } from '../../stores/pseudo-tx-store';
-import type { AxisCalibration, RcFunctionMap } from '../../utils/pseudo-tx';
+import { RC_MAX, type AxisCalibration, type RcFunctionMap } from '../../utils/pseudo-tx';
 import {
-  configOf, drawingOf, isChanged, isIdentified, questionsFor, standardLayout, withBind, withConfig, withFunction, withStickMode,
-  type ControllerProfile, type PartConfig, type PrimaryFn,
+  configOf, drawingOf, isChanged, isIdentified, questionsFor, standardLayout, withBind, withConfig, withFunction, withPress, withStickMode,
+  type ControllerProfile, type PartConfig, type PressAction, type PrimaryFn,
 } from '../../input/controller-config';
 import type { PartBind } from '../../input/controllers/types';
 import { afterFirstReport, inputsOf, learnControl, movedAxis, type LearnState, type LiveDevice, type RawInput } from '../../input/input-engine';
@@ -287,17 +287,33 @@ function ControllerSetup({ deviceKey, profile, awake }: { deviceKey: string; pro
     const ids = (open_.length ? open_ : isRadio(profile.layout) ? drawing.parts.slice(4) : drawing.parts).map((p) => p.id);
     setAsk({ kind: 'identify', ids, at: 0, otherWay: false, got: false });
   };
+  const nameOf = (id: string): string => controlName(drawing.parts.find((p) => p.id === id)?.name ?? id, t);
   const setFunction = (fn: string) => {
     let from: string | null = null;
+    let sharing: string[] = [];
     change((p) => {
       const r = withFunction(p, part, fn);
       from = r.from;
+      const cfg = configOf(r.profile);
+      if (cfg[part]?.level !== null && fn.startsWith('ch')) sharing = Object.keys(cfg).filter((id) => id !== part && cfg[id]!.fn === fn);
       return r.profile;
     });
     const was = from ? drawing.parts.find((p) => p.id === from) : null;
-    setMessage(was ? t('input:ctrl.movedFrom', { what: functionName(fn, rover, t), name: controlName(was.name, t) }) : '');
+    const what = functionName(fn, rover, t);
+    setMessage(was ? t('input:ctrl.movedFrom', { what, name: controlName(was.name, t) })
+      : sharing.length ? t('input:ctrl.sharesWith', { what, names: sharing.map(nameOf).join(', ') }) : '');
   };
   const patch = (p: Partial<PartConfig>, smooth?: boolean) => change((x) => withConfig(x, { ...configOf(x), [part]: { ...configOf(x)[part]!, ...p } }), smooth);
+  const setPress = (press: PressAction, level?: number) => {
+    let cleared: string[] = [];
+    change((p) => {
+      const r = withPress(p, part, press, level ?? configOf(p)[part]?.level ?? RC_MAX);
+      cleared = r.cleared;
+      return r.profile;
+    });
+    const fn = configOf(profile)[part]?.fn ?? '';
+    setMessage(cleared.length ? t('input:ctrl.takenBack', { what: functionName(fn, rover, t), names: cleared.map(nameOf).join(', ') }) : '');
+  };
   const pick = (id: string) => {
     followAfter.current = performance.now() + 2500;
     setPart(id);
@@ -383,7 +399,7 @@ function ControllerSetup({ deviceKey, profile, awake }: { deviceKey: string; pro
           onPointerLeave={() => { followAfter.current = performance.now() + 1500; }}>
           <AssignmentPanel deviceKey={deviceKey} profile={profile} partId={part} locked={locked} message={message}
             learning={ask?.kind === 'learn'}
-            onFunction={setFunction} onPatch={patch}
+            onFunction={setFunction} onPatch={patch} onPress={setPress}
             onLearn={() => setAsk(ask?.kind === 'learn' ? null : { kind: 'learn', ids: [part], at: 0, otherWay: false })} />
         </section>
       </div>
