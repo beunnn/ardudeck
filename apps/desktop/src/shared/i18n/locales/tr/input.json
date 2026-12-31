@@ -255,6 +255,7 @@
     "frontGrips": "Kolların önü",
     "leftSide": "Sol taraf",
     "thumbSide": "Başparmak tarafı",
+    "onBack": "Arka tarafta",
     "lift": "Kaldır ve bas",
     "tilt": "Eğ",
     "typical": "Tipik şekil, seninki farklı olabilir. Hareket ettirdiğin yanar."
@@ -322,6 +323,7 @@
     "pinkieLever": "Serçe kolu",
     "pinkieSwitch": "Serçe anahtarı",
     "plus": "Artı",
+    "quickAccess": "Hızlı erişim",
     "radarAltimeter": "Radar altimetre",
     "redButton": "Kırmızı düğme",
     "releaseButton": "Bırakma düğmesi",

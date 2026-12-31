@@ -252,6 +252,7 @@
     "frontGrips": "握把正面",
     "leftSide": "左側",
     "thumbSide": "拇指側",
+    "onBack": "背面",
     "lift": "抬起並按下",
     "tilt": "傾斜",
     "typical": "典型外形，你的可能不同。撥動的控制項會亮起。"
@@ -319,6 +320,7 @@
     "pinkieLever": "小指撥桿",
     "pinkieSwitch": "小指開關",
     "plus": "加",
+    "quickAccess": "快速存取",
     "radarAltimeter": "雷達高度表",
     "redButton": "紅色按鍵",
     "releaseButton": "釋放按鍵",

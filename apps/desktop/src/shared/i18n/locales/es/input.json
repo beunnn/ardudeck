@@ -255,6 +255,7 @@
     "frontGrips": "Frente de las empuñaduras",
     "leftSide": "Lado izquierdo",
     "thumbSide": "Lado del pulgar",
+    "onBack": "En la parte trasera",
     "lift": "Levantar y pulsar",
     "tilt": "Inclinar",
     "typical": "Forma típica, el tuyo puede ser distinto. Lo que muevas se ilumina."
@@ -322,6 +323,7 @@
     "pinkieLever": "Palanca meñique",
     "pinkieSwitch": "Interruptor meñique",
     "plus": "Más",
+    "quickAccess": "Acceso rápido",
     "radarAltimeter": "Radioaltímetro",
     "redButton": "Botón rojo",
     "releaseButton": "Botón de suelta",

@@ -57,12 +57,13 @@ const DRAWN_IDS: Record<string, LayoutId> = {
   '044f:0402': 'ws', '044f:0404': 'wt', '044f:b10a': 'tm', '044f:b687': 'tc', '044f:b678': 'rp', '044f:b679': 'rp',
   '046d:c24f': 'g29', '046d:c266': 'g29', '046d:c215': 'e3',
   '057e:2009': 'ns', '054c:05c4': 'ds4', '054c:09cc': 'ds4', '054c:0ba0': 'ds4', '054c:0ce6': 'ds', '054c:0df2': 'ds', '28de:1205': 'sd',
+  '28de:1302': 'sc', '28de:1303': 'sc', '28de:1304': 'sc',
 };
 const DRAWN_NAMES: Array<[LayoutId, RegExp]> = [
   ['wt', /warthog.*throttle|throttle.*warthog/], ['ws', /warthog/], ['tm', /t\.?16000/], ['e3', /extreme 3d/], ['tc', /twcs/], ['rp', /tfrp|t-rudder/],
   ['mo', /spacemouse|spacenav/],
 ];
-const PAD_IDS: ReadonlySet<LayoutId> = new Set<LayoutId>(['xb', 'ds', 'ds4', 'ns', 'sd']);
+const PAD_IDS: ReadonlySet<LayoutId> = new Set<LayoutId>(['xb', 'ds', 'ds4', 'ns', 'sd', 'sc']);
 
 const exact = (layout: keyof typeof DRAWN): ControllerMatch => ({ layout, name: DRAWN[layout].name, typical: false });
 
@@ -105,7 +106,7 @@ export function matchUsbDevice(d: DeviceIdentity): ControllerMatch | null {
   const known = RADIO_IDS.has(d.id) || d.id in DRAWN_IDS || d.id in KNOWN_WHEELS || d.id in KNOWN_STICKS || d.id in KNOWN_THROTTLES || d.id.startsWith('256f');
   const named = /joystick|gamepad|game ?controller|xbox.*controller|wireless controller|racing wheel|hotas|rudder|flight stick/i.test(d.name);
   if (!known && !named) return null;
-  // the five pads are always remapped to the standard layout by Chromium
+  // the pads always arrive in the standard layout: Chromium remaps five, the Steam Controller is read by ArduDeck itself
   return matchController(d, PAD_IDS.has(DRAWN_IDS[d.id] ?? 'joystick') || /xbox|wireless controller/i.test(d.name));
 }
 

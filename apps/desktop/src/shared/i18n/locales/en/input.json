@@ -255,6 +255,7 @@
     "frontGrips": "Front of the grips",
     "leftSide": "Left side",
     "thumbSide": "Thumb side",
+    "onBack": "On the back",
     "lift": "Lift and press",
     "tilt": "Tilt",
     "typical": "Typical shape, yours may look different. Whatever you move lights up."
@@ -322,6 +323,7 @@
     "pinkieLever": "Pinkie lever",
     "pinkieSwitch": "Pinkie switch",
     "plus": "Plus",
+    "quickAccess": "Quick access",
     "radarAltimeter": "Radar altimeter",
     "redButton": "Red button",
     "releaseButton": "Release button",

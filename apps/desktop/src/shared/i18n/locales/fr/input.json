@@ -255,6 +255,7 @@
     "frontGrips": "Avant des poignées",
     "leftSide": "Côté gauche",
     "thumbSide": "Côté pouce",
+    "onBack": "À l'arrière",
     "lift": "Soulever et appuyer",
     "tilt": "Incliner",
     "typical": "Forme typique, le vôtre peut différer. Ce que vous bougez s'allume."
@@ -322,6 +323,7 @@
     "pinkieLever": "Levier auriculaire",
     "pinkieSwitch": "Interr. auriculaire",
     "plus": "Plus",
+    "quickAccess": "Accès rapide",
     "radarAltimeter": "Radioaltimètre",
     "redButton": "Bouton rouge",
     "releaseButton": "Bouton de largage",

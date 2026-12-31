@@ -1,4 +1,7 @@
 import { identityOf, matchController, usbId, type ControllerMatch, type DeviceIdentity, type HidUsageHints } from './input-catalog';
+import {
+  decodeSteamState, isStateReport, LIZARD_REFRESH_MS, lizardOffReport, STEAM_AXES, STEAM_BUTTONS, STEAM_CONTROLLER_PIDS, VALVE, VENDOR_PAGE,
+} from './steam-controller';
 
 // Minimal WebHID shapes: the DOM lib in this TS version does not ship them.
 interface HidReportItem {
@@ -27,11 +30,12 @@ interface HidDeviceLike extends EventTarget {
   productName: string;
   collections: HidCollectionInfo[];
   open(): Promise<void>;
+  sendFeatureReport(reportId: number, data: BufferSource): Promise<void>;
 }
 interface HidInputReportEventLike extends Event { device: HidDeviceLike; reportId: number; data: DataView }
 interface HidLike extends EventTarget {
   getDevices(): Promise<HidDeviceLike[]>;
-  requestDevice(o: { filters: Array<{ usagePage?: number; usage?: number }> }): Promise<HidDeviceLike[]>;
+  requestDevice(o: { filters: Array<{ vendorId?: number; productId?: number; usagePage?: number; usage?: number }> }): Promise<HidDeviceLike[]>;
 }
 
 const PAGE_DESKTOP = 0x01;
@@ -50,6 +54,7 @@ export const HID_FILTERS = [
   { usagePage: PAGE_DESKTOP, usage: 0x05 },
   { usagePage: PAGE_DESKTOP, usage: 0x08 },
   { usagePage: PAGE_SIM },
+  ...STEAM_CONTROLLER_PIDS.map((productId) => ({ vendorId: VALVE, productId, usagePage: VENDOR_PAGE })),
 ];
 
 type Field =
@@ -81,7 +86,15 @@ function readBits(dv: DataView, bit: number, size: number, signed: boolean): num
   return v;
 }
 
-class HidDeviceReader {
+interface Reader {
+  readonly snapshot: HidSnapshot;
+  onReport(reportId: number, data: DataView): void;
+  /** Worth listing: false for a puck slot with no controller in it. */
+  live(): boolean;
+  close(): void;
+}
+
+class HidDeviceReader implements Reader {
   readonly snapshot: HidSnapshot;
   private reports = new Map<number, ParsedReport>();
 
@@ -155,16 +168,56 @@ class HidDeviceReader {
       else this.snapshot.axes[f.slot] = v >= 0 && v <= span ? (Math.round((v / (span + 1)) * 8) / 7) * 2 - 1 : HAT_RELEASED;
     }
   }
+
+  live(): boolean { return true; }
+  close(): void {}
 }
 
-const readers = new Map<HidDeviceLike, HidDeviceReader>();
+// The controller streams its state every few milliseconds, so a silent one is switched off or out of range.
+const STEAM_SILENT_MS = 1000;
+
+const isSteamController = (d: HidDeviceLike): boolean =>
+  d.vendorId === VALVE && (STEAM_CONTROLLER_PIDS as readonly number[]).includes(d.productId)
+  && d.collections.some((c) => (c.usagePage ?? 0) >= VENDOR_PAGE);
+
+/** One controller slot of a Steam Controller; the puck has a slot for each controller it can pair. */
+class SteamControllerReader implements Reader {
+  readonly snapshot: HidSnapshot;
+  private lastReport = -Infinity;
+  private timer: ReturnType<typeof setInterval>;
+
+  constructor(readonly device: HidDeviceLike) {
+    const ident = identityOf(usbId(device.vendorId, device.productId), device.productName);
+    this.snapshot = { ...ident, match: matchController(ident, true), axes: new Array<number>(STEAM_AXES).fill(0), buttons: new Array<number>(STEAM_BUTTONS).fill(0) };
+    this.timer = setInterval(() => { if (this.live()) this.lizardOff(); }, LIZARD_REFRESH_MS);
+  }
+
+  // Only to a slot that streams a controller: never to an empty slot or the puck's own interface.
+  private lizardOff(): void {
+    const { reportId, data } = lizardOffReport();
+    this.device.sendFeatureReport(reportId, data).catch(() => {});
+  }
+
+  onReport(reportId: number, data: DataView): void {
+    if (!isStateReport(reportId)) return;
+    const woke = !this.live();
+    if (!decodeSteamState(data, this.snapshot.axes, this.snapshot.buttons)) return;
+    this.lastReport = performance.now();
+    if (woke) this.lizardOff();
+  }
+
+  live(): boolean { return performance.now() - this.lastReport < STEAM_SILENT_MS; }
+  close(): void { clearInterval(this.timer); }
+}
+
+const readers = new Map<HidDeviceLike, Reader>();
 let listening = false;
 
 async function attach(device: HidDeviceLike): Promise<void> {
   if (readers.has(device)) return;
   try {
     if (!device.opened) await device.open();
-    readers.set(device, new HidDeviceReader(device));
+    readers.set(device, isSteamController(device) ? new SteamControllerReader(device) : new HidDeviceReader(device));
     device.addEventListener('inputreport', onInputReport);
   } catch {
     // Claimed by the OS or another app: it may still show up through the Gamepad API.
@@ -190,7 +243,11 @@ export async function startHid(): Promise<void> {
   if (!listening) {
     listening = true;
     api.addEventListener('connect', (e) => void attach((e as unknown as { device: HidDeviceLike }).device));
-    api.addEventListener('disconnect', (e) => { readers.delete((e as unknown as { device: HidDeviceLike }).device); });
+    api.addEventListener('disconnect', (e) => {
+      const device = (e as unknown as { device: HidDeviceLike }).device;
+      readers.get(device)?.close();
+      readers.delete(device);
+    });
   }
   for (const d of await api.getDevices()) await attach(d);
 }
@@ -206,7 +263,7 @@ export async function pairHidDevice(): Promise<void> {
 }
 
 export function hidSnapshots(): HidSnapshot[] {
-  return Array.from(readers.values()).map((r) => r.snapshot);
+  return Array.from(readers.values()).flatMap((r) => (r.live() ? [r.snapshot] : []));
 }
 
 export function hidAvailable(): boolean {

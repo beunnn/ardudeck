@@ -255,6 +255,7 @@
     "frontGrips": "Griffvorderseiten",
     "leftSide": "Linke Seite",
     "thumbSide": "Daumenseite",
+    "onBack": "Auf der Rückseite",
     "lift": "Anheben und drücken",
     "tilt": "Kippen",
     "typical": "Typische Form, deiner kann anders aussehen. Was du bewegst, leuchtet auf."
@@ -322,6 +323,7 @@
     "pinkieLever": "Kleinfingerhebel",
     "pinkieSwitch": "Kleinfingerschalter",
     "plus": "Plus",
+    "quickAccess": "Schnellzugriff",
     "radarAltimeter": "Radarhöhenmesser",
     "redButton": "Rote Taste",
     "releaseButton": "Auslösetaste",

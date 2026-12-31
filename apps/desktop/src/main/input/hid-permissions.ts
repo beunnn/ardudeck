@@ -6,6 +6,10 @@ const SIMULATION = 0x02;
 const JOYSTICK = 0x04;
 const GAMEPAD = 0x05;
 const MULTI_AXIS = 0x08;
+// The 2026 Steam Controller only has a vendor collection next to its mouse and keyboard ones.
+const VALVE = 0x28de;
+const STEAM_CONTROLLER_PIDS = [0x1302, 0x1303, 0x1304];
+const VENDOR_PAGE = 0xff00;
 
 function isOwnPage(origin: string): boolean {
   const dev = process.env['ELECTRON_RENDERER_URL'];
@@ -13,9 +17,12 @@ function isOwnPage(origin: string): boolean {
 }
 
 interface HidCollection { usagePage?: number; usage?: number }
+interface HidChoice { vendorId?: number; productId?: number; collections?: HidCollection[] }
 
-function isGameController(collections: HidCollection[] | undefined): boolean {
-  return (collections ?? []).some((c) =>
+function isGameController(d: HidChoice): boolean {
+  const collections = d.collections ?? [];
+  if (d.vendorId === VALVE && STEAM_CONTROLLER_PIDS.includes(d.productId ?? 0)) return collections.some((c) => (c.usagePage ?? 0) >= VENDOR_PAGE);
+  return collections.some((c) =>
     c.usagePage === SIMULATION
     || (c.usagePage === GENERIC_DESKTOP && (c.usage === JOYSTICK || c.usage === GAMEPAD || c.usage === MULTI_AXIS)));
 }
@@ -27,7 +34,7 @@ export function setupHidPermissions(): void {
   ses.on('select-hid-device', (event, details, callback) => {
     event.preventDefault();
     // Never a keyboard or mouse: only something that reports as a stick, pad, throttle or pedals.
-    const pick = details.deviceList.find((d) => isGameController((d as { collections?: HidCollection[] }).collections));
+    const pick = details.deviceList.find((d) => isGameController(d as HidChoice));
     callback(pick?.deviceId ?? '');
   });
 }

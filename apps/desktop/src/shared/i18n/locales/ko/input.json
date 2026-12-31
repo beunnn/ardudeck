@@ -255,6 +255,7 @@
     "frontGrips": "그립 전면",
     "leftSide": "왼쪽 측면",
     "thumbSide": "엄지 측면",
+    "onBack": "뒷면",
     "lift": "들어 올려 누르기",
     "tilt": "기울이기",
     "typical": "대표적인 형태이며 실제 제품과 다를 수 있습니다. 움직이는 조작부가 강조 표시됩니다."
@@ -322,6 +323,7 @@
     "pinkieLever": "새끼손가락 레버",
     "pinkieSwitch": "새끼손가락 스위치",
     "plus": "플러스",
+    "quickAccess": "빠른 접근",
     "radarAltimeter": "레이더 고도계",
     "redButton": "빨간색 버튼",
     "releaseButton": "해제 버튼",
